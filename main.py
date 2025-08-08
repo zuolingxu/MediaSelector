@@ -1,9 +1,7 @@
-from scripts.group import organize_files
-from scripts.packVideo import pack_videos
-from scripts.pack import pack
+from group import organize_files
+from pack import Packer
 import os
 
-from PySide6.QtCore import QCoreApplication
 from PySide6.QtUiTools import QUiLoader
 
 class MainWindow:
@@ -14,11 +12,12 @@ def group():
     os.system("cd profiles")
     organize_files()
     print("文件整理完成！\n\n")
-    pack_videos()
-    print("视频打包完成！\n\n")
-    pack()
+    packer = Packer()
+    packer.pack()
+    print("资源打包完成！\n\n")
 
 if __name__ == "__main__":
-    app = QCoreApplication([])
+    group()
 
-    app.exec()
+    # app = QCoreApplication([])
+    # app.exec()

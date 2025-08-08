@@ -3,7 +3,7 @@ import shutil
 import cv2
 from pathlib import Path
 
-BASIC_PATH =  os.path.join(os.getcwd(), 'profiles')
+BASIC_PATH = Path(os.getcwd()) / 'profiles'
 
 def is_video_file(file_path):
     """检查文件是否为视频文件"""
@@ -46,7 +46,7 @@ def organize_files():
     # 获取脚本所在目录的父目录作为base_dir
     base_dir = BASIC_PATH
     raw_dir = base_dir / 'raw'
-    video_dir = base_dir / 'video'
+    video_dir = base_dir / 'rawVideo'
     picture_dir = base_dir / 'rawPicture'
     
     # 检查raw文件夹是否存在
