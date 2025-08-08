@@ -1,0 +1,9 @@
+.idea/
+.vscode/
+
+profiles/
+__pycache__/
+
+scripts/counter.json
+
+desktop.ini
