@@ -4,7 +4,8 @@
 profiles/
 __pycache__/
 
-scripts/counter.json
+counter.json
+crawler/
 
 desktop.ini
 .DS_Store

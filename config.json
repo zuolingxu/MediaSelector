@@ -1,0 +1,14 @@
+{
+    "target_dura": 180,
+    "effect_dura": 10,
+    "classes": [
+        "meme",
+        "normal",
+        "cute",
+        "badendings",
+        "video_funny",
+        "video_cute",
+        "video_cool"
+    ],
+    "root_path": "C:\\Users\\zuoli\\Desktop\\Hobby\\AutoVideo\\WorkPlace"
+}
