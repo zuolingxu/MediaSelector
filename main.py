@@ -4,6 +4,8 @@ import shutil
 import glob
 from collections import deque
 from typing import Deque, List, Optional, Tuple
+import cv2
+print("OpenCV version:", cv2.__version__)  # 确认 OpenCV 是否正确导入
 
 from pack import Packer
 from PySide6 import QtCore, QtGui, QtWidgets, QtMultimedia, QtMultimediaWidgets
@@ -39,12 +41,14 @@ def unique_path(dst: str) -> str:
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, packer: Packer, parent=None):
         super().__init__(parent)
+        self.ratio = QtWidgets.QApplication.primaryScreen().devicePixelRatio()
         self.setWindowTitle("Dataset Packer Tool")
         self.resize(1000, 600)
 
         self.packer = packer
-        self.op_stack: Deque[Tuple[str, str]] = deque(maxlen=20)  # (src_before, dst_after)
+        self.op_stack: Deque[Tuple[str, str]] = deque(maxlen=50)  # (src_before, dst_after)
         self.queue: Deque[str] = deque()
+        self.total_count: int = 0  # 总数量
         self.current_path: Optional[str] = None
         self.current_is_video: bool = False
         self.is_closing = False  # 添加关闭标志
@@ -58,6 +62,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.image_label = QtWidgets.QLabel("", self)
         self.image_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.image_label.setStyleSheet("background: #111; color: #aaa;")
+        self.image_label.setText("Loading...")
+        # self.image_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Minimum, QtWidgets.QSizePolicy.Policy.Minimum)
+        # self.image_label.setMinimumSize(1080, 640)
         self.image_pixmap: Optional[QtGui.QPixmap] = None
 
         self.video_widget = QtMultimediaWidgets.QVideoWidget(self)
@@ -82,30 +89,35 @@ class MainWindow(QtWidgets.QMainWindow):
             btn = QtWidgets.QPushButton(self)
             btn.setEnabled(False)
             btn.clicked.connect(self._make_classify_handler(i))
+            btn.setStyleSheet("background-color: #444; color: white; padding: 5px;")
             self.class_buttons.append(btn)
             right_vbox.addWidget(btn)
 
         # 添加撤销按钮
         self.undo_button = QtWidgets.QPushButton("9：撤销上次分类", self)
         self.undo_button.clicked.connect(self.on_undo)
-        self.undo_button.setStyleSheet("QPushButton { background-color: #1976d2; color: white; }")
+        self.undo_button.setStyleSheet("background-color: #1976d2; color: white; padding: 5px;")
         right_vbox.addWidget(self.undo_button)
 
         # 添加删除按钮
         self.delete_button = QtWidgets.QPushButton("0：删除文件", self)
         self.delete_button.clicked.connect(self.delete_current)
-        self.delete_button.setStyleSheet("QPushButton { background-color: #d32f2f; color: white; }")
+        self.delete_button.setStyleSheet("background-color: #d32f2f; color: white; padding: 5px;")
         right_vbox.addWidget(self.delete_button)
         
+        # 添加spacer
         right_vbox.addStretch(1)
+        
+        # 添加数量统计标签
+        self.count_label = QtWidgets.QLabel("Current: 0 \nTotal: 0", self)
+        self.count_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignLeft)
+        self.count_label.setStyleSheet("font-size: 14px; color: white; padding: 8px; background-color: #333;")
+        right_vbox.addWidget(self.count_label)
+        
         hbox.addWidget(right_panel, 0)
 
         # 菜单栏
         self._build_menu()
-
-        # 快捷键：撤销 9键
-        undo_shortcut = QShortcut(QtGui.QKeySequence("9"), self)
-        undo_shortcut.activated.connect(self.on_undo)
 
         # 初始化按钮标题
         self.refresh_class_buttons()
@@ -129,7 +141,6 @@ class MainWindow(QtWidgets.QMainWindow):
         menu.addAction(act_pack)
 
         act_undo = QAction("撤销", self)
-        act_undo.setShortcut(QtGui.QKeySequence("9"))
         act_undo.triggered.connect(self.on_undo)
         menu.addAction(act_undo)
 
@@ -177,6 +188,16 @@ class MainWindow(QtWidgets.QMainWindow):
         # 无需特定顺序，简单按名称排序
         paths.sort()
         self.queue.extend(paths)
+        self.total_count = len(paths)
+        self.update_count_display()
+
+    def update_count_display(self):
+        """更新数量显示"""
+        if self.current_path is None:
+            current = self.total_count
+        else:
+            current = self.total_count - len(self.queue) - 1
+        self.count_label.setText(f"Current: {current}\nTotal: {self.total_count} ")
 
     # 展示下一个媒体
     def show_next(self):
@@ -188,9 +209,11 @@ class MainWindow(QtWidgets.QMainWindow):
             self.image_pixmap = None
             self.image_label.setText("no more files")
             self.stack.setCurrentIndex(0)
+            self.update_count_display()
             return
 
         path = self.queue.popleft()
+        self.update_count_display()
         self.display_media(path)
 
     # 展示指定媒体
@@ -199,6 +222,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if is_image(path):
             self.current_is_video = False
             self.image_pixmap = QtGui.QPixmap(path)
+            self.image_pixmap.setDevicePixelRatio(self.ratio)  # 设置设备像素比
             self.stack.setCurrentIndex(0)
             # 立即更新图片视图，修复初始显示过小的问题
             QtCore.QTimer.singleShot(0, self.update_image_view)
@@ -220,7 +244,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def update_image_view(self):
         if self.image_pixmap and self.stack.currentIndex() == 0:
-            lbl_size = self.image_label.size()
+            lbl_size = self.image_label.size() * self.ratio  # 使用设备像素比
             if lbl_size.width() > 0 and lbl_size.height() > 0:
                 scaled = self.image_pixmap.scaled(
                     lbl_size, QtCore.Qt.AspectRatioMode.KeepAspectRatio, QtCore.Qt.TransformationMode.SmoothTransformation
@@ -237,11 +261,6 @@ class MainWindow(QtWidgets.QMainWindow):
             try:
                 # 停止播放
                 self.media_player.stop()
-                # # 清除音频输出
-                # if hasattr(self.media_player, 'setAudioOutput'):
-                #     self.media_player.setAudioOutput(None)
-                # # 清除视频输出
-                # self.media_player.setVideoOutput(None)
                 # 清除媒体源
                 self.media_player.setSource(QtCore.QUrl())
                 # 强制处理事件循环，确保资源释放
@@ -293,36 +312,41 @@ class MainWindow(QtWidgets.QMainWindow):
         # 切换到下一个
         self.show_next()
 
-    # 删除当前媒体文件
+    # 删除当前媒体文件（修改为移动到temp文件夹）
     def delete_current(self):
         if not self.current_path or not os.path.exists(self.current_path):
-            return
-        
-        # 确认删除
-        reply = QtWidgets.QMessageBox.question(
-            self, "确认删除", 
-            f"确定要删除当前文件吗？\n{os.path.basename(self.current_path)}",
-            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No
-        )
-        
-        if reply != QtWidgets.QMessageBox.StandardButton.Yes:
             return
         
         # 先停止播放，释放文件锁
         self.stop_current_media()
         
         src = self.current_path
+        profiles = os.path.join(self.packer.root_path, "profiles")
+        temp_dir = os.path.join(profiles, "deleted")
+        
+        # 根据文件类型选择目标文件夹
+        if is_image(src):
+            target_dir = os.path.join(temp_dir, "picture")
+        elif is_video(src):
+            target_dir = os.path.join(temp_dir, "video")
+        else:
+            # 未知类型，跳过
+            self.show_next()
+            return
+            
+        ensure_dir(target_dir)
+        
+        dst = unique_path(os.path.join(target_dir, os.path.basename(src)))
         try:
-            os.remove(src)
+            shutil.move(src, dst)
         except Exception as e:
             QtWidgets.QMessageBox.critical(self, "删除失败", f"无法删除文件：\n{e}")
             # 出错后尝试继续展示当前
             self.display_media(src)
             return
         
-        # 记录删除操作（使用特殊标记表示删除）
-        self.op_stack.append((src, "DELETED"))
+        # 记录删除操作（保存temp路径用于撤销）
+        self.op_stack.append((src, dst))
         
         # 切换到下一个
         self.show_next()
@@ -333,11 +357,6 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         src, dst = self.op_stack.pop()
         
-        # 如果是删除操作，无法撤销
-        if dst == "DELETED":
-            QtWidgets.QMessageBox.information(self, "无法撤销", "删除操作无法撤销")
-            return
-            
         # 当前展示的媒体（若有）退回队列前端
         cur = self.current_path
         if cur and os.path.exists(cur):
@@ -361,6 +380,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         # 恢复展示撤销后的媒体
         self.display_media(src)
+        self.update_count_display()
 
     # 初始化
     def on_initialize(self):
@@ -433,7 +453,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         super().keyPressEvent(event)
 
-    # 关闭时自动打包
+    # 关闭时自动打包（不清空temp文件夹）
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         if self.is_closing:
             event.accept()
@@ -448,6 +468,7 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception as e:
             print(f"打包时发生错误: {e}")
 
+        # 不清空temp文件夹，保留删除的文件
         event.accept()
 
 def main():

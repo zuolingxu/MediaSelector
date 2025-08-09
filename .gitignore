@@ -6,6 +6,8 @@ __pycache__/
 
 counter.json
 crawler/
+dist/
+build/
 
 desktop.ini
 .DS_Store

@@ -59,7 +59,7 @@ def ensure_dir_exists(dir_path):
 class Packer:
     TARGET_DURA = 180  # 默认180秒
     EFFECT_DURA = 10  # 默认10秒
-    CLASSES = ["meme", "normal", "cute", "badendings", "video_funny", "video_cute", "video_cool"]
+    CLASSES = ["meme", "normal", "cute", "badendings", "video_funny", "video_cute", "video_cool", "video_AI"]
     ROOT_PATH = Path(os.getcwd())
 
     """资源打包器"""
